@@ -1,0 +1,32 @@
+# .NET / Visual Studio
+bin/
+obj/
+*.user
+*.suo
+*.cache
+TestResults/
+coverage/
+*.db
+*.db-shm
+*.db-wal
+
+# Flutter / Dart
+mobile/.dart_tool/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/.packages
+mobile/build/
+mobile/ios/Pods/
+mobile/android/.gradle/
+mobile/pubspec.lock
+
+# Environment & secrets
+.env
+*.local.json
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vs/
+.idea/
+.vscode/
