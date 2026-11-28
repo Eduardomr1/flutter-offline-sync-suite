@@ -1,0 +1,60 @@
+name: CI — Backend (.NET 9) & Mobile (Flutter 3)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: .NET 9 Build & Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Restore dependencies
+        run: dotnet restore FieldSync.sln
+
+      - name: Build solution (Release)
+        run: dotnet build FieldSync.sln --configuration Release --no-restore
+
+      - name: Run unit and integration tests
+        run: dotnet test FieldSync.sln --configuration Release --no-build --verbosity normal
+
+  mobile:
+    name: Flutter 3 Analyze & Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+
+      - name: Install pub dependencies
+        run: flutter pub get
+
+      - name: Generate Drift SQLite schema bindings
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Static analysis
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run Flutter unit tests
+        run: flutter test --reporter expanded

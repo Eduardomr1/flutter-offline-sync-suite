@@ -1,0 +1,68 @@
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: fieldsync-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "${MSSQL_PID:-Developer}"
+      MSSQL_SA_PASSWORD: "${SA_PASSWORD:-YourStrong!SyncPass2026}"
+    ports:
+      - "1433:1433"
+    volumes:
+      - fieldsync_sql_data:/var/opt/mssql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -I -b -Q \"SELECT 1\" || exit 1"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+
+  sql-init:
+    image: mcr.microsoft.com/mssql-tools
+    container_name: fieldsync-sql-init
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      SA_PASSWORD: "${SA_PASSWORD:-YourStrong!SyncPass2026}"
+    volumes:
+      - ./database:/scripts:ro
+    entrypoint:
+      - /bin/bash
+      - -euo
+      - pipefail
+      - -c
+      - |
+        SQLCMD="/opt/mssql-tools/bin/sqlcmd"
+        echo "Ensuring FieldSyncDb exists..."
+        $$SQLCMD -S sqlserver -U sa -P "$$SA_PASSWORD" -I -b -Q "IF DB_ID(N'FieldSyncDb') IS NULL CREATE DATABASE [FieldSyncDb];"
+        echo "Applying idempotent schema, stored procedures, and seed scripts..."
+        $$SQLCMD -S sqlserver -d FieldSyncDb -U sa -P "$$SA_PASSWORD" -I -b -i /scripts/01_schema_sync.sql
+        $$SQLCMD -S sqlserver -d FieldSyncDb -U sa -P "$$SA_PASSWORD" -I -b -i /scripts/02_stored_procedures.sql
+        $$SQLCMD -S sqlserver -d FieldSyncDb -U sa -P "$$SA_PASSWORD" -I -b -i /scripts/03_seed_data.sql
+        echo "Database initialization complete."
+    restart: "no"
+
+  fieldsync-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: fieldsync-api
+    depends_on:
+      sql-init:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Development}"
+      ASPNETCORE_HTTP_PORTS: "8080"
+      Database__Provider: "${DATABASE_PROVIDER:-SqlServer}"
+      ConnectionStrings__FieldSyncDb: "${ConnectionStrings__FieldSyncDb:-Server=sqlserver,1433;Database=FieldSyncDb;User Id=sa;Password=YourStrong!SyncPass2026;TrustServerCertificate=True;Encrypt=False;}"
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  fieldsync_sql_data:
