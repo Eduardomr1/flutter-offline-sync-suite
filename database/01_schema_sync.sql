@@ -1,0 +1,120 @@
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.schemas WHERE name = N'sync')
+BEGIN
+    EXEC(N'CREATE SCHEMA [sync];');
+END;
+GO
+
+IF OBJECT_ID(N'sync.FieldWorkOrders', N'U') IS NULL
+BEGIN
+    CREATE TABLE [sync].[FieldWorkOrders]
+    (
+        [Id]               UNIQUEIDENTIFIER NOT NULL,
+        [OrderCode]        NVARCHAR(40)     NOT NULL,
+        [CustomerName]     NVARCHAR(160)    NOT NULL,
+        [SiteAddress]      NVARCHAR(300)    NOT NULL,
+        [TechnicianName]   NVARCHAR(120)    NOT NULL,
+        [Status]           NVARCHAR(32)     NOT NULL,
+        [Priority]         NVARCHAR(32)     NOT NULL,
+        [Notes]            NVARCHAR(4000)   NOT NULL CONSTRAINT [DF_FieldWorkOrders_Notes] DEFAULT (N''),
+        [ChecklistJson]    NVARCHAR(MAX)    NOT NULL CONSTRAINT [DF_FieldWorkOrders_ChecklistJson] DEFAULT (N'[]'),
+        [Latitude]         DECIMAL(9, 6)    NULL,
+        [Longitude]        DECIMAL(9, 6)    NULL,
+        [Version]          BIGINT           NOT NULL CONSTRAINT [DF_FieldWorkOrders_Version] DEFAULT (1),
+        [ClientMutationId] NVARCHAR(128)    NULL,
+        [UpdatedAtUtc]     DATETIME2(7)     NOT NULL,
+        [DeletedAtUtc]     DATETIME2(7)     NULL,
+        CONSTRAINT [PK_FieldWorkOrders] PRIMARY KEY CLUSTERED ([Id] ASC),
+        CONSTRAINT [CK_FieldWorkOrders_Status] CHECK ([Status] IN (N'Assigned', N'InProgress', N'Completed', N'Cancelled')),
+        CONSTRAINT [CK_FieldWorkOrders_Priority] CHECK ([Priority] IN (N'Low', N'Medium', N'High', N'Critical')),
+        CONSTRAINT [CK_FieldWorkOrders_Latitude] CHECK ([Latitude] IS NULL OR ([Latitude] BETWEEN -90.000000 AND 90.000000)),
+        CONSTRAINT [CK_FieldWorkOrders_Longitude] CHECK ([Longitude] IS NULL OR ([Longitude] BETWEEN -180.000000 AND 180.000000))
+    );
+END;
+GO
+
+IF OBJECT_ID(N'sync.SyncMutationAudits', N'U') IS NULL
+BEGIN
+    CREATE TABLE [sync].[SyncMutationAudits]
+    (
+        [Id]               UNIQUEIDENTIFIER NOT NULL,
+        [DeviceId]         NVARCHAR(100)    NOT NULL,
+        [ClientMutationId] NVARCHAR(128)    NOT NULL,
+        [EntityId]         UNIQUEIDENTIFIER NOT NULL,
+        [Operation]        NVARCHAR(32)     NOT NULL,
+        [Outcome]          NVARCHAR(32)     NOT NULL,
+        [ConflictStrategy] NVARCHAR(32)     NULL,
+        [ServerVersion]    BIGINT           NOT NULL,
+        [ConflictDetails]  NVARCHAR(1000)   NULL,
+        [ProcessedAtUtc]   DATETIME2(7)     NOT NULL,
+        CONSTRAINT [PK_SyncMutationAudits] PRIMARY KEY CLUSTERED ([Id] ASC),
+        CONSTRAINT [CK_SyncMutationAudits_Operation] CHECK ([Operation] IN (N'Create', N'Update', N'Delete')),
+        CONSTRAINT [CK_SyncMutationAudits_Outcome] CHECK ([Outcome] IN (N'Applied', N'DuplicateIgnored', N'ConflictResolved')),
+        CONSTRAINT [CK_SyncMutationAudits_ConflictStrategy] CHECK ([ConflictStrategy] IS NULL OR [ConflictStrategy] IN (N'ServerWins', N'ClientWins', N'MergeNotes'))
+    );
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'UX_FieldWorkOrders_OrderCode'
+      AND object_id = OBJECT_ID(N'sync.FieldWorkOrders')
+)
+BEGIN
+    CREATE UNIQUE NONCLUSTERED INDEX [UX_FieldWorkOrders_OrderCode]
+        ON [sync].[FieldWorkOrders] ([OrderCode] ASC);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_FieldWorkOrders_DeltaSync'
+      AND object_id = OBJECT_ID(N'sync.FieldWorkOrders')
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX [IX_FieldWorkOrders_DeltaSync]
+        ON [sync].[FieldWorkOrders] ([UpdatedAtUtc] ASC, [Id] ASC)
+        INCLUDE ([Version], [DeletedAtUtc], [Status]);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_FieldWorkOrders_DeletedAtUtc'
+      AND object_id = OBJECT_ID(N'sync.FieldWorkOrders')
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX [IX_FieldWorkOrders_DeletedAtUtc]
+        ON [sync].[FieldWorkOrders] ([DeletedAtUtc] ASC);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'UX_SyncMutationAudits_ClientMutationId'
+      AND object_id = OBJECT_ID(N'sync.SyncMutationAudits')
+)
+BEGIN
+    CREATE UNIQUE NONCLUSTERED INDEX [UX_SyncMutationAudits_ClientMutationId]
+        ON [sync].[SyncMutationAudits] ([ClientMutationId] ASC);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_SyncMutationAudits_DeviceId_ProcessedAtUtc'
+      AND object_id = OBJECT_ID(N'sync.SyncMutationAudits')
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX [IX_SyncMutationAudits_DeviceId_ProcessedAtUtc]
+        ON [sync].[SyncMutationAudits] ([DeviceId] ASC, [ProcessedAtUtc] DESC);
+END;
+GO
