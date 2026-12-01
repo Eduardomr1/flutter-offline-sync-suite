@@ -22,6 +22,46 @@ namespace FieldSync.Infrastructure.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("FieldSync.Domain.Entities.DeviceSyncProfile", b =>
+                {
+                    b.Property<string>("DeviceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("AppVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<int?>("BatteryPercent")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("LastHeartbeatAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("PendingOutboxCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<long>("TotalSyncedMutations")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
+                    b.HasKey("DeviceId");
+
+                    b.HasIndex("LastHeartbeatAtUtc")
+                        .HasDatabaseName("IX_DeviceProfiles_LastHeartbeatAtUtc");
+
+                    b.ToTable("DeviceProfiles", "sync");
+                });
+
             modelBuilder.Entity("FieldSync.Domain.Entities.FieldWorkOrder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -108,6 +148,66 @@ namespace FieldSync.Infrastructure.Persistence.Migrations
                     b.ToTable("FieldWorkOrders", "sync");
                 });
 
+            modelBuilder.Entity("FieldSync.Domain.Entities.OrderAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CapturedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ClientAttachmentId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("DeviceId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<string>("Sha256Checksum")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageUri")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("UploadedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("WorkOrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientAttachmentId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OrderAttachments_ClientAttachmentId");
+
+                    b.HasIndex("WorkOrderId", "CapturedAtUtc")
+                        .HasDatabaseName("IX_OrderAttachments_WorkOrderId_CapturedAtUtc");
+
+                    b.ToTable("OrderAttachments", "sync");
+                });
+
             modelBuilder.Entity("FieldSync.Domain.Entities.SyncMutationAudit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -161,6 +261,16 @@ namespace FieldSync.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_SyncMutationAudits_DeviceId_ProcessedAtUtc");
 
                     b.ToTable("SyncMutationAudits", "sync");
+                });
+
+            modelBuilder.Entity("FieldSync.Domain.Entities.OrderAttachment", b =>
+                {
+                    b.HasOne("FieldSync.Domain.Entities.FieldWorkOrder", null)
+                        .WithMany()
+                        .HasForeignKey("WorkOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_OrderAttachments_FieldWorkOrders_WorkOrderId");
                 });
 #pragma warning restore 612, 618
         }

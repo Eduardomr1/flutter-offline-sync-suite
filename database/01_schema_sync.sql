@@ -118,3 +118,83 @@ BEGIN
         ON [sync].[SyncMutationAudits] ([DeviceId] ASC, [ProcessedAtUtc] DESC);
 END;
 GO
+
+IF OBJECT_ID(N'sync.OrderAttachments', N'U') IS NULL
+BEGIN
+    CREATE TABLE [sync].[OrderAttachments]
+    (
+        [Id]                 UNIQUEIDENTIFIER NOT NULL,
+        [WorkOrderId]        UNIQUEIDENTIFIER NOT NULL,
+        [ClientAttachmentId] NVARCHAR(128)    NOT NULL,
+        [FileName]           NVARCHAR(260)    NOT NULL,
+        [ContentType]        NVARCHAR(128)    NOT NULL,
+        [SizeBytes]          BIGINT           NOT NULL,
+        [Sha256Checksum]     NVARCHAR(64)     NOT NULL,
+        [StorageUri]         NVARCHAR(1000)   NOT NULL,
+        [DeviceId]           NVARCHAR(100)    NOT NULL,
+        [CapturedAtUtc]      DATETIME2(7)     NOT NULL,
+        [UploadedAtUtc]      DATETIME2(7)     NOT NULL,
+        CONSTRAINT [PK_OrderAttachments] PRIMARY KEY CLUSTERED ([Id] ASC),
+        CONSTRAINT [FK_OrderAttachments_FieldWorkOrders_WorkOrderId]
+            FOREIGN KEY ([WorkOrderId]) REFERENCES [sync].[FieldWorkOrders] ([Id]) ON DELETE CASCADE,
+        CONSTRAINT [CK_OrderAttachments_SizeBytes] CHECK ([SizeBytes] > 0 AND [SizeBytes] <= 26214400),
+        CONSTRAINT [CK_OrderAttachments_Sha256Checksum] CHECK (LEN([Sha256Checksum]) = 64 AND [Sha256Checksum] NOT LIKE N'%[^0-9a-fA-F]%')
+    );
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'UX_OrderAttachments_ClientAttachmentId'
+      AND object_id = OBJECT_ID(N'sync.OrderAttachments')
+)
+BEGIN
+    CREATE UNIQUE NONCLUSTERED INDEX [UX_OrderAttachments_ClientAttachmentId]
+        ON [sync].[OrderAttachments] ([ClientAttachmentId] ASC);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_OrderAttachments_WorkOrderId_CapturedAtUtc'
+      AND object_id = OBJECT_ID(N'sync.OrderAttachments')
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX [IX_OrderAttachments_WorkOrderId_CapturedAtUtc]
+        ON [sync].[OrderAttachments] ([WorkOrderId] ASC, [CapturedAtUtc] DESC);
+END;
+GO
+
+IF OBJECT_ID(N'sync.DeviceProfiles', N'U') IS NULL
+BEGIN
+    CREATE TABLE [sync].[DeviceProfiles]
+    (
+        [DeviceId]             NVARCHAR(100) NOT NULL,
+        [Platform]             NVARCHAR(32)  NOT NULL,
+        [AppVersion]           NVARCHAR(40)  NOT NULL,
+        [PendingOutboxCount]   INT           NOT NULL CONSTRAINT [DF_DeviceProfiles_PendingOutboxCount] DEFAULT (0),
+        [TotalSyncedMutations] BIGINT        NOT NULL CONSTRAINT [DF_DeviceProfiles_TotalSyncedMutations] DEFAULT (0),
+        [BatteryPercent]       INT           NULL,
+        [LastHeartbeatAtUtc]   DATETIME2(7)  NOT NULL,
+        CONSTRAINT [PK_DeviceProfiles] PRIMARY KEY CLUSTERED ([DeviceId] ASC),
+        CONSTRAINT [CK_DeviceProfiles_Platform] CHECK ([Platform] IN (N'Android', N'iOS', N'Web')),
+        CONSTRAINT [CK_DeviceProfiles_PendingOutboxCount] CHECK ([PendingOutboxCount] >= 0),
+        CONSTRAINT [CK_DeviceProfiles_TotalSyncedMutations] CHECK ([TotalSyncedMutations] >= 0),
+        CONSTRAINT [CK_DeviceProfiles_BatteryPercent] CHECK ([BatteryPercent] IS NULL OR ([BatteryPercent] BETWEEN 0 AND 100))
+    );
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_DeviceProfiles_LastHeartbeatAtUtc'
+      AND object_id = OBJECT_ID(N'sync.DeviceProfiles')
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX [IX_DeviceProfiles_LastHeartbeatAtUtc]
+        ON [sync].[DeviceProfiles] ([LastHeartbeatAtUtc] DESC);
+END;
+GO

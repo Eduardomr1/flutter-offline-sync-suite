@@ -8,6 +8,8 @@ public interface IFieldSyncDbContext
 {
     DbSet<FieldWorkOrder> FieldWorkOrders { get; }
     DbSet<SyncMutationAudit> SyncMutationAudits { get; }
+    DbSet<OrderAttachment> OrderAttachments { get; }
+    DbSet<DeviceSyncProfile> DeviceProfiles { get; }
 
     Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct = default);
     Task<int> SaveChangesAsync(CancellationToken ct = default);

@@ -15,6 +15,8 @@ public sealed class FieldSyncDbContext : DbContext, IFieldSyncDbContext
 
     public DbSet<FieldWorkOrder> FieldWorkOrders => Set<FieldWorkOrder>();
     public DbSet<SyncMutationAudit> SyncMutationAudits => Set<SyncMutationAudit>();
+    public DbSet<OrderAttachment> OrderAttachments => Set<OrderAttachment>();
+    public DbSet<DeviceSyncProfile> DeviceProfiles => Set<DeviceSyncProfile>();
 
     public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct = default) =>
         Database.BeginTransactionAsync(ct);

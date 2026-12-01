@@ -12,6 +12,8 @@ public static class DependencyInjection
         services.AddValidatorsFromAssemblyContaining<SyncPushRequestValidator>();
         services.AddScoped<ISyncService, SyncService>();
         services.AddScoped<IWorkOrderService, WorkOrderService>();
+        services.AddScoped<IAttachmentService, AttachmentService>();
+        services.AddScoped<IDeviceProfileService, DeviceProfileService>();
         return services;
     }
 }

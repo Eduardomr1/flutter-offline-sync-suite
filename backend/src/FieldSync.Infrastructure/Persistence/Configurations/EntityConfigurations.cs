@@ -127,3 +127,101 @@ public sealed class SyncMutationAuditConfiguration : IEntityTypeConfiguration<Sy
             .HasDatabaseName("IX_SyncMutationAudits_DeviceId_ProcessedAtUtc");
     }
 }
+
+public sealed class OrderAttachmentConfiguration : IEntityTypeConfiguration<OrderAttachment>
+{
+    public void Configure(EntityTypeBuilder<OrderAttachment> builder)
+    {
+        builder.ToTable("OrderAttachments", "sync");
+
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.WorkOrderId)
+            .IsRequired();
+
+        builder.Property(x => x.ClientAttachmentId)
+            .IsRequired()
+            .HasMaxLength(128);
+
+        builder.Property(x => x.FileName)
+            .IsRequired()
+            .HasMaxLength(260);
+
+        builder.Property(x => x.ContentType)
+            .IsRequired()
+            .HasMaxLength(128);
+
+        builder.Property(x => x.SizeBytes)
+            .IsRequired();
+
+        builder.Property(x => x.Sha256Checksum)
+            .IsRequired()
+            .HasMaxLength(64);
+
+        builder.Property(x => x.StorageUri)
+            .IsRequired()
+            .HasMaxLength(1000);
+
+        builder.Property(x => x.DeviceId)
+            .IsRequired()
+            .HasMaxLength(100);
+
+        builder.Property(x => x.CapturedAtUtc)
+            .IsRequired();
+
+        builder.Property(x => x.UploadedAtUtc)
+            .IsRequired();
+
+        builder.HasOne<FieldWorkOrder>()
+            .WithMany()
+            .HasForeignKey(x => x.WorkOrderId)
+            .HasConstraintName("FK_OrderAttachments_FieldWorkOrders_WorkOrderId")
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(x => x.ClientAttachmentId)
+            .IsUnique()
+            .HasDatabaseName("UX_OrderAttachments_ClientAttachmentId");
+
+        builder.HasIndex(x => new { x.WorkOrderId, x.CapturedAtUtc })
+            .HasDatabaseName("IX_OrderAttachments_WorkOrderId_CapturedAtUtc");
+    }
+}
+
+public sealed class DeviceSyncProfileConfiguration : IEntityTypeConfiguration<DeviceSyncProfile>
+{
+    public void Configure(EntityTypeBuilder<DeviceSyncProfile> builder)
+    {
+        builder.ToTable("DeviceProfiles", "sync");
+
+        builder.HasKey(x => x.DeviceId);
+
+        builder.Property(x => x.DeviceId)
+            .IsRequired()
+            .HasMaxLength(100);
+
+        builder.Property(x => x.Platform)
+            .IsRequired()
+            .HasConversion<string>()
+            .HasMaxLength(32);
+
+        builder.Property(x => x.AppVersion)
+            .IsRequired()
+            .HasMaxLength(40);
+
+        builder.Property(x => x.PendingOutboxCount)
+            .IsRequired()
+            .HasDefaultValue(0);
+
+        builder.Property(x => x.TotalSyncedMutations)
+            .IsRequired()
+            .HasDefaultValue(0L);
+
+        builder.Property(x => x.BatteryPercent);
+
+        builder.Property(x => x.LastHeartbeatAtUtc)
+            .IsRequired();
+
+        builder.HasIndex(x => x.LastHeartbeatAtUtc)
+            .HasDatabaseName("IX_DeviceProfiles_LastHeartbeatAtUtc");
+    }
+}

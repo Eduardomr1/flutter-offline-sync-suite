@@ -36,3 +36,10 @@ public enum ConflictResolutionStrategy
     ClientWins = 1,
     MergeNotes = 2
 }
+
+public enum DevicePlatform
+{
+    Android = 0,
+    iOS = 1,
+    Web = 2
+}

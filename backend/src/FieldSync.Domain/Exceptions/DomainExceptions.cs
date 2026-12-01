@@ -25,6 +25,17 @@ public sealed class WorkOrderNotFoundException : Exception
     }
 }
 
+public sealed class AttachmentNotFoundException : Exception
+{
+    public Guid AttachmentId { get; }
+
+    public AttachmentNotFoundException(Guid attachmentId)
+        : base($"Order attachment '{attachmentId}' was not found.")
+    {
+        AttachmentId = attachmentId;
+    }
+}
+
 public sealed class ConcurrencyConflictException : Exception
 {
     public Guid WorkOrderId { get; }

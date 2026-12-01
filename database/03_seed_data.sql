@@ -200,3 +200,126 @@ WHEN NOT MATCHED THEN
         source.[Outcome], source.[ConflictStrategy], source.[ServerVersion], source.[ConflictDetails], source.[ProcessedAtUtc]
     );
 GO
+
+MERGE [sync].[OrderAttachments] AS target
+USING (
+    VALUES
+        (
+            CAST('33333333-3333-3333-3333-333333333001' AS UNIQUEIDENTIFIER),
+            CAST('11111111-1111-1111-1111-111111111001' AS UNIQUEIDENTIFIER),
+            N'seed-att-0101',
+            N'transformer_thermal_scan.jpg',
+            N'image/jpeg',
+            CAST(428192 AS BIGINT),
+            N'2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824',
+            N'https://storage.fieldsync.local/orders/11111111-1111-1111-1111-111111111001/transformer_thermal_scan.jpg',
+            N'field-tablet-01',
+            CAST('2026-12-01T08:15:00.0000000' AS DATETIME2(7)),
+            CAST('2026-12-01T08:18:10.0000000' AS DATETIME2(7))
+        ),
+        (
+            CAST('33333333-3333-3333-3333-333333333002' AS UNIQUEIDENTIFIER),
+            CAST('11111111-1111-1111-1111-111111111002' AS UNIQUEIDENTIFIER),
+            N'seed-att-0102',
+            N'pump_station_pressure_log.pdf',
+            N'application/pdf',
+            CAST(184320 AS BIGINT),
+            N'486ea46224d1bb4fb680f34f7c9ad96a8f24ec88be73ea8e5a6c65260e9cb8a7',
+            N'https://storage.fieldsync.local/orders/11111111-1111-1111-1111-111111111002/pump_station_pressure_log.pdf',
+            N'field-tablet-02',
+            CAST('2026-12-01T09:20:00.0000000' AS DATETIME2(7)),
+            CAST('2026-12-01T09:25:45.0000000' AS DATETIME2(7))
+        )
+) AS source (
+    [Id],
+    [WorkOrderId],
+    [ClientAttachmentId],
+    [FileName],
+    [ContentType],
+    [SizeBytes],
+    [Sha256Checksum],
+    [StorageUri],
+    [DeviceId],
+    [CapturedAtUtc],
+    [UploadedAtUtc]
+)
+ON target.[ClientAttachmentId] = source.[ClientAttachmentId]
+WHEN MATCHED THEN
+    UPDATE SET
+        target.[FileName]       = source.[FileName],
+        target.[ContentType]    = source.[ContentType],
+        target.[SizeBytes]      = source.[SizeBytes],
+        target.[Sha256Checksum] = source.[Sha256Checksum],
+        target.[StorageUri]     = source.[StorageUri],
+        target.[DeviceId]       = source.[DeviceId],
+        target.[CapturedAtUtc]  = source.[CapturedAtUtc],
+        target.[UploadedAtUtc]  = source.[UploadedAtUtc]
+WHEN NOT MATCHED THEN
+    INSERT (
+        [Id], [WorkOrderId], [ClientAttachmentId], [FileName], [ContentType],
+        [SizeBytes], [Sha256Checksum], [StorageUri], [DeviceId], [CapturedAtUtc], [UploadedAtUtc]
+    )
+    VALUES (
+        source.[Id], source.[WorkOrderId], source.[ClientAttachmentId], source.[FileName], source.[ContentType],
+        source.[SizeBytes], source.[Sha256Checksum], source.[StorageUri], source.[DeviceId], source.[CapturedAtUtc], source.[UploadedAtUtc]
+    );
+GO
+
+MERGE [sync].[DeviceProfiles] AS target
+USING (
+    VALUES
+        (
+            N'field-tablet-01',
+            N'Android',
+            N'1.1.0+12',
+            0,
+            CAST(42 AS BIGINT),
+            86,
+            CAST('2026-12-01T10:45:00.0000000' AS DATETIME2(7))
+        ),
+        (
+            N'field-tablet-02',
+            N'iOS',
+            N'1.1.0+12',
+            2,
+            CAST(31 AS BIGINT),
+            64,
+            CAST('2026-12-01T10:50:00.0000000' AS DATETIME2(7))
+        ),
+        (
+            N'dispatch-console-web',
+            N'Web',
+            N'1.1.0',
+            0,
+            CAST(118 AS BIGINT),
+            CAST(NULL AS INT),
+            CAST('2026-12-01T11:00:00.0000000' AS DATETIME2(7))
+        )
+) AS source (
+    [DeviceId],
+    [Platform],
+    [AppVersion],
+    [PendingOutboxCount],
+    [TotalSyncedMutations],
+    [BatteryPercent],
+    [LastHeartbeatAtUtc]
+)
+ON target.[DeviceId] = source.[DeviceId]
+WHEN MATCHED THEN
+    UPDATE SET
+        target.[Platform]             = source.[Platform],
+        target.[AppVersion]           = source.[AppVersion],
+        target.[PendingOutboxCount]   = source.[PendingOutboxCount],
+        target.[TotalSyncedMutations] = source.[TotalSyncedMutations],
+        target.[BatteryPercent]       = source.[BatteryPercent],
+        target.[LastHeartbeatAtUtc]   = source.[LastHeartbeatAtUtc]
+WHEN NOT MATCHED THEN
+    INSERT (
+        [DeviceId], [Platform], [AppVersion], [PendingOutboxCount],
+        [TotalSyncedMutations], [BatteryPercent], [LastHeartbeatAtUtc]
+    )
+    VALUES (
+        source.[DeviceId], source.[Platform], source.[AppVersion], source.[PendingOutboxCount],
+        source.[TotalSyncedMutations], source.[BatteryPercent], source.[LastHeartbeatAtUtc]
+    );
+GO
