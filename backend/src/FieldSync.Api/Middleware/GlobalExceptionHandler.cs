@@ -33,6 +33,14 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 Detail = notFoundEx.Message,
                 Instance = httpContext.Request.Path
             },
+            AttachmentNotFoundException attachmentNotFoundEx => new ProblemDetails
+            {
+                Type = "https://httpstatuses.com/404",
+                Title = "Resource Not Found",
+                Status = StatusCodes.Status404NotFound,
+                Detail = attachmentNotFoundEx.Message,
+                Instance = httpContext.Request.Path
+            },
             ConcurrencyConflictException conflictEx => CreateConcurrencyProblem(httpContext, conflictEx),
             DbUpdateConcurrencyException => new ProblemDetails
             {
