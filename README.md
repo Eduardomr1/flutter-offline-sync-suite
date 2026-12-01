@@ -131,6 +131,11 @@ flutter-offline-sync-suite/
 | `POST` | `/api/v1/orders` | Direct work order creation (`201 Created`). |
 | `PUT` | `/api/v1/orders/{id}` | Optimistically locked work order update (`ExpectedVersion` check returning `409 Conflict` on mismatch). |
 | `DELETE` | `/api/v1/orders/{id}?expectedVersion=` | Soft-delete creating a tombstone (`DeletedAtUtc`) for downstream delta propagation. |
+| `POST` | `/api/v1/attachments/register` | Idempotent offline field attachment metadata registration (`ClientAttachmentId` + 64-hex SHA-256 verification; `201 Created` / `200 OK` on retry). |
+| `GET` | `/api/v1/attachments/order/{workOrderId}` | List verified offline attachments linked to a field work order. |
+| `DELETE` | `/api/v1/attachments/{id}` | Remove an attachment metadata record (`204 No Content`). |
+| `POST` | `/api/v1/devices/heartbeat` | Upsert device sync telemetry (`Platform`, `AppVersion`, `PendingOutboxCount`, `BatteryPercent`). |
+| `GET` | `/api/v1/devices?platform=` | Fleet sync diagnostics list with optional platform filtering (`Android`, `iOS`, `Web`). |
 | `GET` | `/health` | Readiness & database connectivity health probe. |
 
 ---
