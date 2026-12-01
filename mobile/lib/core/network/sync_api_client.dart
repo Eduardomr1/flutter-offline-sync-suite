@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../sync/attachment_outbox_service.dart';
 import '../sync/sync_models.dart';
 
 class SyncApiException implements Exception {
@@ -205,7 +206,7 @@ abstract interface class SyncApiGateway {
   });
 }
 
-class SyncApiClient implements SyncApiGateway {
+class SyncApiClient implements SyncApiGateway, AttachmentTelemetryGateway {
   SyncApiClient({
     required String baseUrl,
     http.Client? httpClient,
@@ -276,6 +277,70 @@ class SyncApiClient implements SyncApiGateway {
 
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
     return SyncPullApiResponse.fromJson(decoded);
+  }
+
+  @override
+  Future<AttachmentRegistrationResult> registerAttachment({
+    required LocalAttachmentRecord attachment,
+    required String deviceId,
+  }) async {
+    final uri = Uri.parse('$_baseUrl/api/v1/attachments/register');
+    final body = jsonEncode({
+      'workOrderId': attachment.workOrderId,
+      'clientAttachmentId': attachment.clientAttachmentId,
+      'fileName': attachment.fileName,
+      'contentType': attachment.contentType,
+      'sizeBytes': attachment.sizeBytes,
+      'sha256Checksum': attachment.sha256Checksum,
+      'storageUri': attachment.storageUri,
+      'deviceId': deviceId,
+      'capturedAtUtc': attachment.capturedAtUtc.toUtc().toIso8601String(),
+    });
+
+    final response = await _httpClient
+        .post(
+          uri,
+          headers: const {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: body,
+        )
+        .timeout(_requestTimeout);
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _parseError(response);
+    }
+
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    return AttachmentRegistrationResult(
+      serverId: (decoded['id'] ?? '').toString(),
+      clientAttachmentId: (decoded['clientAttachmentId'] ?? '').toString(),
+      created: response.statusCode == 201,
+      uploadedAtUtc: DateTime.parse(
+        (decoded['uploadedAtUtc'] ?? DateTime.now().toUtc().toIso8601String())
+            .toString(),
+      ).toUtc(),
+    );
+  }
+
+  @override
+  Future<void> sendDeviceHeartbeat(DeviceHeartbeatPayload payload) async {
+    final uri = Uri.parse('$_baseUrl/api/v1/devices/heartbeat');
+    final response = await _httpClient
+        .post(
+          uri,
+          headers: const {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(payload.toJson()),
+        )
+        .timeout(_requestTimeout);
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _parseError(response);
+    }
   }
 
   Map<String, dynamic> _serializeMutation(OutboxMutationRecord item) {

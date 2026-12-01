@@ -37,6 +37,40 @@ class SyncQueueScreen extends ConsumerWidget {
       ),
       body: Column(
         children: [
+          _DeviceTelemetryCard(
+            deviceId: ref.watch(syncConfigProvider).deviceId,
+            onSendHeartbeat: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              final pendingCount = outboxAsync.valueOrNull?.length ?? 0;
+              try {
+                await ref
+                    .read(attachmentOutboxServiceProvider)
+                    .reportDeviceHeartbeat(
+                      platform: 'Android',
+                      appVersion: '1.1.0',
+                      pendingOutboxCount: pendingCount,
+                      totalSyncedMutations:
+                          syncState.lastReport?.pushedApplied ?? 0,
+                    );
+                final attachReport = await ref
+                    .read(attachmentOutboxServiceProvider)
+                    .flushPendingAttachments();
+                if (!context.mounted) return;
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Device heartbeat sent • Attachments synced: ${attachReport.uploadedCount} uploaded, ${attachReport.failedCount} failed',
+                    ),
+                  ),
+                );
+              } catch (err) {
+                if (!context.mounted) return;
+                messenger.showSnackBar(
+                  SnackBar(content: Text('Telemetry check-in deferred: $err')),
+                );
+              }
+            },
+          ),
           if (syncState.lastReport != null)
             _LastCycleCard(report: syncState.lastReport!),
           Expanded(
@@ -72,6 +106,52 @@ class SyncQueueScreen extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DeviceTelemetryCard extends StatelessWidget {
+  const _DeviceTelemetryCard({
+    required this.deviceId,
+    required this.onSendHeartbeat,
+  });
+
+  final String deviceId;
+  final Future<void> Function() onSendHeartbeat;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            const Icon(Icons.perm_device_information),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Device: $deviceId',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  Text(
+                    'Offline SHA-256 attachment queue & fleet heartbeat telemetry',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            TextButton.icon(
+              onPressed: onSendHeartbeat,
+              icon: const Icon(Icons.cloud_upload_outlined),
+              label: const Text('Check-in'),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/config/sync_config.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/network/sync_api_client.dart';
+import '../../../core/sync/attachment_outbox_service.dart';
 import '../../../core/sync/local_sync_store.dart';
 import '../../../core/sync/sync_engine.dart';
 import '../../../core/sync/sync_models.dart';
@@ -26,11 +27,21 @@ final localSyncStoreProvider = Provider<LocalSyncStore>((ref) {
   return ref.watch(appDatabaseProvider);
 });
 
-final syncApiClientProvider = Provider<SyncApiGateway>((ref) {
+final syncApiClientProvider = Provider<SyncApiClient>((ref) {
   final config = ref.watch(syncConfigProvider);
   final client = SyncApiClient(baseUrl: config.apiBaseUrl);
   ref.onDispose(client.dispose);
   return client;
+});
+
+final attachmentOutboxServiceProvider =
+    Provider<AttachmentOutboxService>((ref) {
+  final config = ref.watch(syncConfigProvider);
+  return AttachmentOutboxService(
+    store: ref.watch(appDatabaseProvider),
+    gateway: ref.watch(syncApiClientProvider),
+    deviceId: config.deviceId,
+  );
 });
 
 final connectivityMonitorProvider = Provider<ConnectivityMonitor>((ref) {

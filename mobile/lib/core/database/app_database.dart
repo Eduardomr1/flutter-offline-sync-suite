@@ -6,6 +6,7 @@ import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../sync/attachment_outbox_service.dart';
 import '../sync/local_sync_store.dart';
 import '../sync/sync_models.dart';
 
@@ -61,6 +62,25 @@ class SyncCursors extends Table {
   Set<Column<Object>> get primaryKey => {key};
 }
 
+@DataClassName('LocalOrderAttachment')
+class LocalOrderAttachments extends Table {
+  TextColumn get clientAttachmentId => text()();
+  TextColumn get workOrderId => text()();
+  TextColumn get fileName => text()();
+  TextColumn get contentType => text()();
+  IntColumn get sizeBytes => integer()();
+  TextColumn get sha256Checksum => text()();
+  TextColumn get storageUri => text()();
+  TextColumn get status => text().withDefault(const Constant('pending'))();
+  IntColumn get retryCount => integer().withDefault(const Constant(0))();
+  TextColumn get lastError => text().nullable()();
+  DateTimeColumn get capturedAtUtc => dateTime()();
+  DateTimeColumn get uploadedAtUtc => dateTime().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {clientAttachmentId};
+}
+
 LazyDatabase _openConnection() {
   return LazyDatabase(() async {
     final dbFolder = await getApplicationDocumentsDirectory();
@@ -69,8 +89,16 @@ LazyDatabase _openConnection() {
   });
 }
 
-@DriftDatabase(tables: [LocalFieldOrders, SyncOutboxEntries, SyncCursors])
-class AppDatabase extends _$AppDatabase implements LocalSyncStore {
+@DriftDatabase(
+  tables: [
+    LocalFieldOrders,
+    SyncOutboxEntries,
+    SyncCursors,
+    LocalOrderAttachments,
+  ],
+)
+class AppDatabase extends _$AppDatabase
+    implements LocalSyncStore, LocalAttachmentStore {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   AppDatabase.inMemory() : super(NativeDatabase.memory());
@@ -78,7 +106,7 @@ class AppDatabase extends _$AppDatabase implements LocalSyncStore {
   static const String _pullCursorKey = 'last_pull_cursor_utc';
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   Stream<List<WorkOrderRecord>> watchActiveOrders() {
@@ -358,6 +386,95 @@ class AppDatabase extends _$AppDatabase implements LocalSyncStore {
         key: const Value(_pullCursorKey),
         value: Value(cursorUtc.toUtc().toIso8601String()),
       ),
+    );
+  }
+
+  @override
+  Stream<List<LocalAttachmentRecord>> watchAttachmentsForOrder(
+    String workOrderId,
+  ) {
+    final query = select(localOrderAttachments)
+      ..where((t) => t.workOrderId.equals(workOrderId))
+      ..orderBy([(t) => OrderingTerm.desc(t.capturedAtUtc)]);
+    return query.watch().map((rows) => rows.map(_mapAttachment).toList());
+  }
+
+  @override
+  Future<List<LocalAttachmentRecord>> listPendingAttachments() async {
+    final query = select(localOrderAttachments)
+      ..where((t) => t.status.isIn(const ['pending', 'failed']))
+      ..orderBy([(t) => OrderingTerm.asc(t.capturedAtUtc)]);
+    final rows = await query.get();
+    return rows.map(_mapAttachment).toList();
+  }
+
+  @override
+  Future<void> upsertLocalAttachment(LocalAttachmentRecord record) async {
+    await into(localOrderAttachments).insertOnConflictUpdate(
+      LocalOrderAttachmentsCompanion(
+        clientAttachmentId: Value(record.clientAttachmentId),
+        workOrderId: Value(record.workOrderId),
+        fileName: Value(record.fileName),
+        contentType: Value(record.contentType),
+        sizeBytes: Value(record.sizeBytes),
+        sha256Checksum: Value(record.sha256Checksum),
+        storageUri: Value(record.storageUri),
+        status: Value(record.status.dbValue),
+        retryCount: Value(record.retryCount),
+        lastError: Value(record.lastError),
+        capturedAtUtc: Value(record.capturedAtUtc.toUtc()),
+        uploadedAtUtc: Value(record.uploadedAtUtc?.toUtc()),
+      ),
+    );
+  }
+
+  @override
+  Future<void> markAttachmentUploaded(
+    String clientAttachmentId,
+    DateTime uploadedAtUtc,
+  ) async {
+    await (update(localOrderAttachments)
+          ..where((t) => t.clientAttachmentId.equals(clientAttachmentId)))
+        .write(
+      LocalOrderAttachmentsCompanion(
+        status: Value(AttachmentUploadStatus.uploaded.dbValue),
+        lastError: const Value(null),
+        uploadedAtUtc: Value(uploadedAtUtc.toUtc()),
+      ),
+    );
+  }
+
+  @override
+  Future<void> markAttachmentFailed(
+    String clientAttachmentId,
+    int nextRetryCount,
+    String errorMessage,
+  ) async {
+    await (update(localOrderAttachments)
+          ..where((t) => t.clientAttachmentId.equals(clientAttachmentId)))
+        .write(
+      LocalOrderAttachmentsCompanion(
+        status: Value(AttachmentUploadStatus.failed.dbValue),
+        retryCount: Value(nextRetryCount),
+        lastError: Value(errorMessage),
+      ),
+    );
+  }
+
+  LocalAttachmentRecord _mapAttachment(LocalOrderAttachment row) {
+    return LocalAttachmentRecord(
+      clientAttachmentId: row.clientAttachmentId,
+      workOrderId: row.workOrderId,
+      fileName: row.fileName,
+      contentType: row.contentType,
+      sizeBytes: row.sizeBytes,
+      sha256Checksum: row.sha256Checksum,
+      storageUri: row.storageUri,
+      status: AttachmentUploadStatus.fromDb(row.status),
+      retryCount: row.retryCount,
+      lastError: row.lastError,
+      capturedAtUtc: row.capturedAtUtc.toUtc(),
+      uploadedAtUtc: row.uploadedAtUtc?.toUtc(),
     );
   }
 
