@@ -13,7 +13,7 @@ A production-grade, **local-first offline synchronization suite** for field-serv
 
 - **100% Offline-First Mobile UX**: Technicians create, update, inspect checklists, capture GPS coordinates, and soft-delete field work orders with zero network connectivity; every local write commits atomically alongside an outbox mutation record in Drift SQLite.
 - **ACID Idempotent Batch Push (`POST /api/v1/sync/push`)**: Processes device outbox queues inside a database transaction, enforcing idempotency via unique `ClientMutationId` keys so retried deliveries return `DuplicateIgnored` without duplicating data or drifting versions.
-- **Deterministic Optimistic Conflict Resolution**: Detects version divergence (`BaseVersion != ServerVersion`) and applies explicit per-mutation or batch policies — `ServerWins`, `ClientWins`, or `MergeNotes` — returning authoritative server state and structured conflict telemetry.
+- **Deterministic Optimistic Conflict Resolution & Audit Trail**: Detects version divergence (`BaseVersion != ServerVersion`), records pending conflicts with full client/server JSON snapshots in `sync.SyncConflicts`, and applies explicit resolution policies (`ServerWins`, `ClientWins`, `MergeNotes`) with idempotent double-resolution protection (`409 Conflict` RFC 7807) and mobile review UI.
 - **Incremental Delta & Tombstone Pull (`GET /api/v1/sync/pull`)**: Streams only changed rows since `sinceUtc`, including soft-deleted tombstones (`DeletedAtUtc != null`) so offline devices converge cleanly on deletions.
 - **Strict RFC 7807 `application/problem+json`**: Central `GlobalExceptionHandler` + FluentValidation emit standardized Problem Details for validation (`400`), missing entities (`404`), version conflicts (`409`), and unexpected faults (`500`).
 - **Idempotent Database Provisioning**: Re-runnable SQL Server scripts (`sync` schema, unique idempotency index, `(UpdatedAtUtc, Id)` delta sync covering index, `sync.usp_GetDeviceSyncSummary` stored procedure, and `MERGE` seeds).
@@ -136,6 +136,10 @@ flutter-offline-sync-suite/
 | `DELETE` | `/api/v1/attachments/{id}` | Remove an attachment metadata record (`204 No Content`). |
 | `POST` | `/api/v1/devices/heartbeat` | Upsert device sync telemetry (`Platform`, `AppVersion`, `PendingOutboxCount`, `BatteryPercent`). |
 | `GET` | `/api/v1/devices?platform=` | Fleet sync diagnostics list with optional platform filtering (`Android`, `iOS`, `Web`). |
+| `GET` | `/api/v1/conflicts?status=` | List offline sync conflict audit records with optional status filter (`Pending`, `ResolvedKeepServer`, `ResolvedKeepClient`, `ResolvedMerged`). |
+| `GET` | `/api/v1/conflicts/summary` | Conflict audit metrics by resolution status plus oldest pending conflict timestamp and age in minutes. |
+| `POST` | `/api/v1/conflicts` | Record a detected offline sync conflict with client payload and server snapshot JSON (`201 Created`). |
+| `POST` | `/api/v1/conflicts/{id}/resolve` | Resolve a pending conflict with strategy (`ServerWins`, `ClientWins`, `MergeNotes`), operator identity, and notes (`200 OK`, `404 Not Found`, or `409 Conflict`). |
 | `GET` | `/health` | Readiness & database connectivity health probe. |
 
 ---
