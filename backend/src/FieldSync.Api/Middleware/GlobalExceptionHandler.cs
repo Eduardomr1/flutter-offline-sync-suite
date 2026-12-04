@@ -41,6 +41,15 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 Detail = attachmentNotFoundEx.Message,
                 Instance = httpContext.Request.Path
             },
+            SyncConflictNotFoundException conflictNotFoundEx => new ProblemDetails
+            {
+                Type = "https://httpstatuses.com/404",
+                Title = "Resource Not Found",
+                Status = StatusCodes.Status404NotFound,
+                Detail = conflictNotFoundEx.Message,
+                Instance = httpContext.Request.Path
+            },
+            SyncConflictAlreadyResolvedException alreadyResolvedEx => CreateAlreadyResolvedProblem(httpContext, alreadyResolvedEx),
             ConcurrencyConflictException conflictEx => CreateConcurrencyProblem(httpContext, conflictEx),
             DbUpdateConcurrencyException => new ProblemDetails
             {
@@ -127,6 +136,23 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         problem.Extensions["workOrderId"] = ex.WorkOrderId;
         problem.Extensions["expectedVersion"] = ex.ExpectedVersion;
         problem.Extensions["currentVersion"] = ex.CurrentVersion;
+        return problem;
+    }
+
+    private static ProblemDetails CreateAlreadyResolvedProblem(
+        HttpContext httpContext,
+        SyncConflictAlreadyResolvedException ex)
+    {
+        var problem = new ProblemDetails
+        {
+            Type = "https://httpstatuses.com/409",
+            Title = "Conflict Already Resolved",
+            Status = StatusCodes.Status409Conflict,
+            Detail = ex.Message,
+            Instance = httpContext.Request.Path
+        };
+        problem.Extensions["conflictId"] = ex.ConflictId;
+        problem.Extensions["currentStatus"] = ex.CurrentStatus.ToString();
         return problem;
     }
 }
