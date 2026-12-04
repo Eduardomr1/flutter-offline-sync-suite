@@ -43,3 +43,11 @@ public enum DevicePlatform
     iOS = 1,
     Web = 2
 }
+
+public enum SyncConflictStatus
+{
+    Pending = 0,
+    ResolvedKeepServer = 1,
+    ResolvedKeepClient = 2,
+    ResolvedMerged = 3
+}

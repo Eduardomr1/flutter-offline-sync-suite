@@ -1,3 +1,5 @@
+using FieldSync.Domain.Enums;
+
 namespace FieldSync.Domain.Exceptions;
 
 public sealed class DomainValidationException : Exception
@@ -48,5 +50,29 @@ public sealed class ConcurrencyConflictException : Exception
         WorkOrderId = workOrderId;
         ExpectedVersion = expectedVersion;
         CurrentVersion = currentVersion;
+    }
+}
+
+public sealed class SyncConflictNotFoundException : Exception
+{
+    public Guid ConflictId { get; }
+
+    public SyncConflictNotFoundException(Guid conflictId)
+        : base($"Sync conflict record '{conflictId}' was not found.")
+    {
+        ConflictId = conflictId;
+    }
+}
+
+public sealed class SyncConflictAlreadyResolvedException : Exception
+{
+    public Guid ConflictId { get; }
+    public SyncConflictStatus CurrentStatus { get; }
+
+    public SyncConflictAlreadyResolvedException(Guid conflictId, SyncConflictStatus currentStatus)
+        : base($"Sync conflict record '{conflictId}' is already resolved with status '{currentStatus}'.")
+    {
+        ConflictId = conflictId;
+        CurrentStatus = currentStatus;
     }
 }
