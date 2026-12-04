@@ -14,6 +14,7 @@ public static class DependencyInjection
         services.AddScoped<IWorkOrderService, WorkOrderService>();
         services.AddScoped<IAttachmentService, AttachmentService>();
         services.AddScoped<IDeviceProfileService, DeviceProfileService>();
+        services.AddScoped<ISyncConflictService, SyncConflictService>();
         return services;
     }
 }
