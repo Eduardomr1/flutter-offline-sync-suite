@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../sync/attachment_outbox_service.dart';
+import '../sync/conflict_resolution_service.dart';
 import '../sync/sync_models.dart';
 
 class SyncApiException implements Exception {
@@ -206,7 +207,8 @@ abstract interface class SyncApiGateway {
   });
 }
 
-class SyncApiClient implements SyncApiGateway, AttachmentTelemetryGateway {
+class SyncApiClient
+    implements SyncApiGateway, AttachmentTelemetryGateway, ConflictApiGateway {
   SyncApiClient({
     required String baseUrl,
     http.Client? httpClient,
@@ -341,6 +343,64 @@ class SyncApiClient implements SyncApiGateway, AttachmentTelemetryGateway {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw _parseError(response);
     }
+  }
+
+  @override
+  Future<List<ConflictItem>> fetchPendingConflicts() async {
+    final uri = Uri.parse('$_baseUrl/api/v1/conflicts')
+        .replace(queryParameters: const {'status': 'Pending'});
+    final response = await _httpClient.get(
+      uri,
+      headers: const {'Accept': 'application/json'},
+    ).timeout(_requestTimeout);
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _parseError(response);
+    }
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is! List<dynamic>) {
+      return const <ConflictItem>[];
+    }
+
+    return decoded
+        .whereType<Map<String, dynamic>>()
+        .map(ConflictItem.fromJson)
+        .toList();
+  }
+
+  @override
+  Future<ConflictItem> resolveConflict({
+    required String conflictId,
+    required ConflictResolutionChoice choice,
+    required String resolvedBy,
+    String? resolutionNotes,
+  }) async {
+    final uri = Uri.parse('$_baseUrl/api/v1/conflicts/$conflictId/resolve');
+    final payload = <String, dynamic>{
+      'strategy': choice.apiStrategy,
+      'resolvedBy': resolvedBy.trim(),
+      if (resolutionNotes != null && resolutionNotes.trim().isNotEmpty)
+        'resolutionNotes': resolutionNotes.trim(),
+    };
+
+    final response = await _httpClient
+        .post(
+          uri,
+          headers: const {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(payload),
+        )
+        .timeout(_requestTimeout);
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _parseError(response);
+    }
+
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    return ConflictItem.fromJson(decoded);
   }
 
   Map<String, dynamic> _serializeMutation(OutboxMutationRecord item) {

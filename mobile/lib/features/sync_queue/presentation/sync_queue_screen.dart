@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/sync/conflict_resolution_service.dart';
 import '../../../core/sync/sync_models.dart';
 import '../../orders/providers/orders_providers.dart';
 
@@ -11,6 +12,7 @@ class SyncQueueScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final outboxAsync = ref.watch(outboxEntriesProvider);
     final syncState = ref.watch(syncControllerProvider);
+    final pendingConflicts = ref.watch(pendingConflictsProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -73,6 +75,60 @@ class SyncQueueScreen extends ConsumerWidget {
           ),
           if (syncState.lastReport != null)
             _LastCycleCard(report: syncState.lastReport!),
+          _ConflictAlertBanner(
+            pendingConflicts: pendingConflicts,
+            onRefresh: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              try {
+                final loaded = await ref
+                    .read(pendingConflictsProvider.notifier)
+                    .refresh();
+                if (!context.mounted) return;
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Conflict audit refreshed: ${loaded.length} pending conflict(s)',
+                    ),
+                  ),
+                );
+              } catch (err) {
+                if (!context.mounted) return;
+                messenger.showSnackBar(
+                  SnackBar(content: Text('Conflict audit unavailable: $err')),
+                );
+              }
+            },
+            onResolveOldest: pendingConflicts.isEmpty
+                ? null
+                : () async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    final target = pendingConflicts.first;
+                    final deviceId = ref.read(syncConfigProvider).deviceId;
+                    try {
+                      await ref.read(pendingConflictsProvider.notifier).resolve(
+                            conflictId: target.id,
+                            choice: ConflictResolutionChoice.mergeNotes,
+                            resolvedBy: deviceId,
+                            resolutionNotes: 'Merged from mobile sync queue',
+                          );
+                      if (!context.mounted) return;
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Conflict ${target.id} resolved via Merge Notes',
+                          ),
+                        ),
+                      );
+                    } catch (err) {
+                      if (!context.mounted) return;
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text('Unable to resolve conflict: $err'),
+                        ),
+                      );
+                    }
+                  },
+          ),
           Expanded(
             child: outboxAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
@@ -282,6 +338,83 @@ class _OutboxEntryCard extends StatelessWidget {
                     ?.copyWith(color: scheme.error),
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ConflictAlertBanner extends StatelessWidget {
+  const _ConflictAlertBanner({
+    required this.pendingConflicts,
+    required this.onRefresh,
+    required this.onResolveOldest,
+  });
+
+  final List<ConflictItem> pendingConflicts;
+  final Future<void> Function() onRefresh;
+  final Future<void> Function()? onResolveOldest;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final hasPending = pendingConflicts.isNotEmpty;
+    final containerColor =
+        hasPending ? scheme.tertiaryContainer : scheme.surfaceContainerHighest;
+    final foregroundColor =
+        hasPending ? scheme.onTertiaryContainer : scheme.onSurfaceVariant;
+
+    return Card(
+      color: containerColor,
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Icon(
+              hasPending
+                  ? Icons.warning_amber_rounded
+                  : Icons.verified_outlined,
+              color: foregroundColor,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    hasPending
+                        ? '${pendingConflicts.length} Sync Conflict(s) Pending Review'
+                        : 'Conflict Audit Trail Clear',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleSmall
+                        ?.copyWith(color: foregroundColor),
+                  ),
+                  Text(
+                    hasPending
+                        ? pendingConflicts.first.conflictReason
+                        : 'Pull pending conflicts from /api/v1/conflicts',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: foregroundColor),
+                  ),
+                ],
+              ),
+            ),
+            TextButton(
+              onPressed: onRefresh,
+              child: const Text('Check'),
+            ),
+            if (onResolveOldest != null)
+              FilledButton.tonal(
+                onPressed: onResolveOldest,
+                child: const Text('Merge'),
+              ),
           ],
         ),
       ),

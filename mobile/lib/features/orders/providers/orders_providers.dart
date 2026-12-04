@@ -7,6 +7,7 @@ import '../../../core/config/sync_config.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/network/sync_api_client.dart';
 import '../../../core/sync/attachment_outbox_service.dart';
+import '../../../core/sync/conflict_resolution_service.dart';
 import '../../../core/sync/local_sync_store.dart';
 import '../../../core/sync/sync_engine.dart';
 import '../../../core/sync/sync_models.dart';
@@ -41,6 +42,13 @@ final attachmentOutboxServiceProvider =
     store: ref.watch(appDatabaseProvider),
     gateway: ref.watch(syncApiClientProvider),
     deviceId: config.deviceId,
+  );
+});
+
+final conflictResolutionServiceProvider =
+    Provider<ConflictResolutionService>((ref) {
+  return ConflictResolutionService(
+    gateway: ref.watch(syncApiClientProvider),
   );
 });
 
@@ -163,4 +171,40 @@ class SyncControllerNotifier extends Notifier<SyncStatusState> {
 final syncControllerProvider =
     NotifierProvider<SyncControllerNotifier, SyncStatusState>(
   SyncControllerNotifier.new,
+);
+
+class PendingConflictsNotifier extends Notifier<List<ConflictItem>> {
+  @override
+  List<ConflictItem> build() {
+    return const <ConflictItem>[];
+  }
+
+  Future<List<ConflictItem>> refresh() async {
+    final service = ref.read(conflictResolutionServiceProvider);
+    final items = await service.loadPendingConflicts();
+    state = items;
+    return items;
+  }
+
+  Future<ConflictItem> resolve({
+    required String conflictId,
+    required ConflictResolutionChoice choice,
+    required String resolvedBy,
+    String? resolutionNotes,
+  }) async {
+    final service = ref.read(conflictResolutionServiceProvider);
+    final resolved = await service.resolveConflict(
+      conflictId: conflictId,
+      choice: choice,
+      resolvedBy: resolvedBy,
+      resolutionNotes: resolutionNotes,
+    );
+    state = state.where((item) => item.id != conflictId).toList();
+    return resolved;
+  }
+}
+
+final pendingConflictsProvider =
+    NotifierProvider<PendingConflictsNotifier, List<ConflictItem>>(
+  PendingConflictsNotifier.new,
 );
