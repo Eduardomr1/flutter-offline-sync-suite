@@ -208,6 +208,66 @@ namespace FieldSync.Infrastructure.Persistence.Migrations
                     b.ToTable("OrderAttachments", "sync");
                 });
 
+            modelBuilder.Entity("FieldSync.Domain.Entities.SyncConflictRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ClientPayloadJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ConflictReason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("DetectedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeviceId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ResolutionNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("ResolvedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ResolvedBy")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("ServerSnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<Guid>("WorkOrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceId", "DetectedAtUtc")
+                        .HasDatabaseName("IX_SyncConflicts_DeviceId_DetectedAtUtc");
+
+                    b.HasIndex("Status", "DetectedAtUtc")
+                        .HasDatabaseName("IX_SyncConflicts_Status_DetectedAtUtc");
+
+                    b.HasIndex("WorkOrderId", "DetectedAtUtc")
+                        .HasDatabaseName("IX_SyncConflicts_WorkOrderId_DetectedAtUtc");
+
+                    b.ToTable("SyncConflicts", "sync");
+                });
+
             modelBuilder.Entity("FieldSync.Domain.Entities.SyncMutationAudit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -271,6 +331,16 @@ namespace FieldSync.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("FK_OrderAttachments_FieldWorkOrders_WorkOrderId");
+                });
+
+            modelBuilder.Entity("FieldSync.Domain.Entities.SyncConflictRecord", b =>
+                {
+                    b.HasOne("FieldSync.Domain.Entities.FieldWorkOrder", null)
+                        .WithMany()
+                        .HasForeignKey("WorkOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_SyncConflicts_FieldWorkOrders_WorkOrderId");
                 });
 #pragma warning restore 612, 618
         }

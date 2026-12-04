@@ -36,6 +36,7 @@ public static class DependencyInjection
 
         services.AddScoped<IFieldSyncDbContext>(sp => sp.GetRequiredService<FieldSyncDbContext>());
         services.AddScoped<ISyncReadRepository, DapperSyncReadRepository>();
+        services.AddScoped<ISyncConflictRepository, EfSyncConflictRepository>();
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
 
         services.AddHealthChecks()

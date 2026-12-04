@@ -225,3 +225,61 @@ public sealed class DeviceSyncProfileConfiguration : IEntityTypeConfiguration<De
             .HasDatabaseName("IX_DeviceProfiles_LastHeartbeatAtUtc");
     }
 }
+
+public sealed class SyncConflictRecordConfiguration : IEntityTypeConfiguration<SyncConflictRecord>
+{
+    public void Configure(EntityTypeBuilder<SyncConflictRecord> builder)
+    {
+        builder.ToTable("SyncConflicts", "sync");
+
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.WorkOrderId)
+            .IsRequired();
+
+        builder.Property(x => x.DeviceId)
+            .IsRequired()
+            .HasMaxLength(100);
+
+        builder.Property(x => x.ClientPayloadJson)
+            .IsRequired();
+
+        builder.Property(x => x.ServerSnapshotJson)
+            .IsRequired();
+
+        builder.Property(x => x.ConflictReason)
+            .IsRequired()
+            .HasMaxLength(500);
+
+        builder.Property(x => x.Status)
+            .IsRequired()
+            .HasConversion<string>()
+            .HasMaxLength(32);
+
+        builder.Property(x => x.ResolutionNotes)
+            .HasMaxLength(2000);
+
+        builder.Property(x => x.DetectedAtUtc)
+            .IsRequired();
+
+        builder.Property(x => x.ResolvedAtUtc);
+
+        builder.Property(x => x.ResolvedBy)
+            .HasMaxLength(120);
+
+        builder.HasOne<FieldWorkOrder>()
+            .WithMany()
+            .HasForeignKey(x => x.WorkOrderId)
+            .HasConstraintName("FK_SyncConflicts_FieldWorkOrders_WorkOrderId")
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(x => new { x.Status, x.DetectedAtUtc })
+            .HasDatabaseName("IX_SyncConflicts_Status_DetectedAtUtc");
+
+        builder.HasIndex(x => new { x.WorkOrderId, x.DetectedAtUtc })
+            .HasDatabaseName("IX_SyncConflicts_WorkOrderId_DetectedAtUtc");
+
+        builder.HasIndex(x => new { x.DeviceId, x.DetectedAtUtc })
+            .HasDatabaseName("IX_SyncConflicts_DeviceId_DetectedAtUtc");
+    }
+}
