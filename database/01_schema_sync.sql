@@ -198,3 +198,63 @@ BEGIN
         ON [sync].[DeviceProfiles] ([LastHeartbeatAtUtc] DESC);
 END;
 GO
+
+IF OBJECT_ID(N'sync.SyncConflicts', N'U') IS NULL
+BEGIN
+    CREATE TABLE [sync].[SyncConflicts]
+    (
+        [Id]                 UNIQUEIDENTIFIER NOT NULL,
+        [WorkOrderId]        UNIQUEIDENTIFIER NOT NULL,
+        [DeviceId]           NVARCHAR(100)    NOT NULL,
+        [ClientPayloadJson]  NVARCHAR(MAX)    NOT NULL,
+        [ServerSnapshotJson] NVARCHAR(MAX)    NOT NULL,
+        [ConflictReason]     NVARCHAR(500)    NOT NULL,
+        [Status]             NVARCHAR(32)     NOT NULL CONSTRAINT [DF_SyncConflicts_Status] DEFAULT (N'Pending'),
+        [ResolutionNotes]    NVARCHAR(2000)   NULL,
+        [DetectedAtUtc]      DATETIME2(7)     NOT NULL,
+        [ResolvedAtUtc]      DATETIME2(7)     NULL,
+        [ResolvedBy]         NVARCHAR(120)    NULL,
+        CONSTRAINT [PK_SyncConflicts] PRIMARY KEY CLUSTERED ([Id] ASC),
+        CONSTRAINT [FK_SyncConflicts_FieldWorkOrders_WorkOrderId]
+            FOREIGN KEY ([WorkOrderId]) REFERENCES [sync].[FieldWorkOrders] ([Id]) ON DELETE CASCADE,
+        CONSTRAINT [CK_SyncConflicts_Status]
+            CHECK ([Status] IN (N'Pending', N'ResolvedKeepServer', N'ResolvedKeepClient', N'ResolvedMerged'))
+    );
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_SyncConflicts_Status_DetectedAtUtc'
+      AND object_id = OBJECT_ID(N'sync.SyncConflicts')
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX [IX_SyncConflicts_Status_DetectedAtUtc]
+        ON [sync].[SyncConflicts] ([Status] ASC, [DetectedAtUtc] ASC);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_SyncConflicts_WorkOrderId_DetectedAtUtc'
+      AND object_id = OBJECT_ID(N'sync.SyncConflicts')
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX [IX_SyncConflicts_WorkOrderId_DetectedAtUtc]
+        ON [sync].[SyncConflicts] ([WorkOrderId] ASC, [DetectedAtUtc] DESC);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_SyncConflicts_DeviceId_DetectedAtUtc'
+      AND object_id = OBJECT_ID(N'sync.SyncConflicts')
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX [IX_SyncConflicts_DeviceId_DetectedAtUtc]
+        ON [sync].[SyncConflicts] ([DeviceId] ASC, [DetectedAtUtc] DESC);
+END;
+GO

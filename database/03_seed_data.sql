@@ -323,3 +323,68 @@ WHEN NOT MATCHED THEN
         source.[TotalSyncedMutations], source.[BatteryPercent], source.[LastHeartbeatAtUtc]
     );
 GO
+
+MERGE [sync].[SyncConflicts] AS target
+USING (
+    VALUES
+        (
+            CAST('44444444-4444-4444-4444-444444444001' AS UNIQUEIDENTIFIER),
+            CAST('11111111-1111-1111-1111-111111111002' AS UNIQUEIDENTIFIER),
+            N'field-tablet-02',
+            N'{"status":"Completed","notes":"Sensor recalibrated offline during shift B.","version":1}',
+            N'{"status":"InProgress","notes":"Pressure transducer fluctuating intermittently under peak load.","version":2}',
+            N'Optimistic version mismatch: client baseVersion=1 vs serverVersion=2.',
+            N'Pending',
+            CAST(NULL AS NVARCHAR(2000)),
+            CAST('2026-12-03T14:20:00.0000000' AS DATETIME2(7)),
+            CAST(NULL AS DATETIME2(7)),
+            CAST(NULL AS NVARCHAR(120))
+        ),
+        (
+            CAST('44444444-4444-4444-4444-444444444002' AS UNIQUEIDENTIFIER),
+            CAST('11111111-1111-1111-1111-111111111003' AS UNIQUEIDENTIFIER),
+            N'field-tablet-01',
+            N'{"status":"Completed","notes":"Verified backhaul latency at 14ms.","version":2}',
+            N'{"status":"Completed","notes":"Replaced backup lithium pack and verified microwave backhaul latency.","version":3}',
+            N'Concurrent note edits detected on WO-2026-0103.',
+            N'ResolvedMerged',
+            N'Combined dispatch log and technician latency measurement.',
+            CAST('2026-12-02T10:15:00.0000000' AS DATETIME2(7)),
+            CAST('2026-12-02T10:42:00.0000000' AS DATETIME2(7)),
+            N'dispatch.supervisor@fieldsync.local'
+        )
+) AS source (
+    [Id],
+    [WorkOrderId],
+    [DeviceId],
+    [ClientPayloadJson],
+    [ServerSnapshotJson],
+    [ConflictReason],
+    [Status],
+    [ResolutionNotes],
+    [DetectedAtUtc],
+    [ResolvedAtUtc],
+    [ResolvedBy]
+)
+ON target.[Id] = source.[Id]
+WHEN MATCHED THEN
+    UPDATE SET
+        target.[DeviceId]           = source.[DeviceId],
+        target.[ClientPayloadJson]  = source.[ClientPayloadJson],
+        target.[ServerSnapshotJson] = source.[ServerSnapshotJson],
+        target.[ConflictReason]     = source.[ConflictReason],
+        target.[Status]             = source.[Status],
+        target.[ResolutionNotes]    = source.[ResolutionNotes],
+        target.[DetectedAtUtc]      = source.[DetectedAtUtc],
+        target.[ResolvedAtUtc]      = source.[ResolvedAtUtc],
+        target.[ResolvedBy]         = source.[ResolvedBy]
+WHEN NOT MATCHED THEN
+    INSERT (
+        [Id], [WorkOrderId], [DeviceId], [ClientPayloadJson], [ServerSnapshotJson],
+        [ConflictReason], [Status], [ResolutionNotes], [DetectedAtUtc], [ResolvedAtUtc], [ResolvedBy]
+    )
+    VALUES (
+        source.[Id], source.[WorkOrderId], source.[DeviceId], source.[ClientPayloadJson], source.[ServerSnapshotJson],
+        source.[ConflictReason], source.[Status], source.[ResolutionNotes], source.[DetectedAtUtc], source.[ResolvedAtUtc], source.[ResolvedBy]
+    );
+GO
