@@ -1,3 +1,4 @@
+using FieldSync.Api.Observability;
 using FieldSync.Application.Contracts;
 using FieldSync.Application.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -10,10 +11,12 @@ namespace FieldSync.Api.Controllers;
 public sealed class SyncController : ControllerBase
 {
     private readonly ISyncService _syncService;
+    private readonly FieldSyncMetrics _metrics;
 
-    public SyncController(ISyncService syncService)
+    public SyncController(ISyncService syncService, FieldSyncMetrics metrics)
     {
         _syncService = syncService;
+        _metrics = metrics;
     }
 
     [HttpPost("push")]
@@ -25,6 +28,10 @@ public sealed class SyncController : ControllerBase
         CancellationToken ct)
     {
         var response = await _syncService.PushAsync(request, ct);
+        _metrics.RecordPushBatch(
+            response.AppliedCount,
+            response.DuplicateIgnoredCount,
+            response.ConflictResolvedCount);
         return Ok(response);
     }
 
@@ -36,6 +43,7 @@ public sealed class SyncController : ControllerBase
         CancellationToken ct = default)
     {
         var response = await _syncService.PullAsync(sinceUtc, limit, ct);
+        _metrics.RecordPull(response.Changes.Count);
         return Ok(response);
     }
 

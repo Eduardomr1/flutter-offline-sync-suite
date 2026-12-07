@@ -7,6 +7,8 @@
 
 A production-grade, **local-first offline synchronization suite** for field-service operations, pairing a **Flutter 3 + Drift SQLite + Riverpod** mobile application with a **Clean Architecture .NET 9** synchronization API backed by **SQL Server** (EF Core 9 + Dapper).
 
+![FieldSync Mobile Preview](docs/mobile-sync-preview.svg)
+
 ---
 
 ## Core Engineering Highlights
@@ -16,6 +18,7 @@ A production-grade, **local-first offline synchronization suite** for field-serv
 - **Deterministic Optimistic Conflict Resolution & Audit Trail**: Detects version divergence (`BaseVersion != ServerVersion`), records pending conflicts with full client/server JSON snapshots in `sync.SyncConflicts`, and applies explicit resolution policies (`ServerWins`, `ClientWins`, `MergeNotes`) with idempotent double-resolution protection (`409 Conflict` RFC 7807) and mobile review UI.
 - **Incremental Delta & Tombstone Pull (`GET /api/v1/sync/pull`)**: Streams only changed rows since `sinceUtc`, including soft-deleted tombstones (`DeletedAtUtc != null`) so offline devices converge cleanly on deletions.
 - **Strict RFC 7807 `application/problem+json`**: Central `GlobalExceptionHandler` + FluentValidation emit standardized Problem Details for validation (`400`), missing entities (`404`), version conflicts (`409`), and unexpected faults (`500`).
+- **OpenTelemetry Prometheus Observability (`GET /metrics`)**: Exposes ASP.NET Core, HTTP client, and custom `FieldSync.Sync` domain metrics (`fieldsync.sync.push.batches`, `fieldsync.sync.mutations.*`, `fieldsync.sync.pull.*`) in Prometheus text exposition format for scraping and alerting.
 - **Idempotent Database Provisioning**: Re-runnable SQL Server scripts (`sync` schema, unique idempotency index, `(UpdatedAtUtc, Id)` delta sync covering index, `sync.usp_GetDeviceSyncSummary` stored procedure, and `MERGE` seeds).
 
 ---
@@ -141,6 +144,7 @@ flutter-offline-sync-suite/
 | `POST` | `/api/v1/conflicts` | Record a detected offline sync conflict with client payload and server snapshot JSON (`201 Created`). |
 | `POST` | `/api/v1/conflicts/{id}/resolve` | Resolve a pending conflict with strategy (`ServerWins`, `ClientWins`, `MergeNotes`), operator identity, and notes (`200 OK`, `404 Not Found`, or `409 Conflict`). |
 | `GET` | `/health` | Readiness & database connectivity health probe. |
+| `GET` | `/metrics` | OpenTelemetry Prometheus text exposition endpoint (`FieldSync.Sync` custom sync counters/histograms plus ASP.NET Core & HTTP metrics). |
 
 ---
 
@@ -153,7 +157,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Swagger UI is available at `http://localhost:8080/swagger` and health check at `http://localhost:8080/health`.
+Swagger UI is available at `http://localhost:8080/swagger`, health check at `http://localhost:8080/health`, and Prometheus metrics at `http://localhost:8080/metrics`.
 
 ### 2. Backend (.NET 9 CLI)
 

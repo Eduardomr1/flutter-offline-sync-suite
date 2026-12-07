@@ -1,13 +1,27 @@
 using System.Text.Json.Serialization;
 using FieldSync.Api.Middleware;
+using FieldSync.Api.Observability;
 using FieldSync.Application;
 using FieldSync.Infrastructure;
 using Microsoft.OpenApi.Models;
+using OpenTelemetry.Metrics;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddFieldSyncApplication();
 builder.Services.AddFieldSyncInfrastructure(builder.Configuration);
+builder.Services.AddSingleton<FieldSyncMetrics>();
+
+builder.Services
+    .AddOpenTelemetry()
+    .WithMetrics(metrics =>
+    {
+        metrics
+            .AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation()
+            .AddMeter(FieldSyncMetrics.MeterName)
+            .AddPrometheusExporter();
+    });
 
 builder.Services
     .AddControllers()
@@ -57,6 +71,7 @@ if (app.Environment.IsDevelopment())
 app.UseCors("MobileClients");
 app.MapControllers();
 app.MapHealthChecks("/health");
+app.MapPrometheusScrapingEndpoint("/metrics");
 
 app.Run();
 
